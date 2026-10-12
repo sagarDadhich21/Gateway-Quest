@@ -1,6 +1,8 @@
 import axios, { AxiosError, AxiosInstance } from "axios";
 import { env } from "../../config/env";
 import { AppError } from "../../errors/AppError";
+import { attachApiLogging } from "../apiLogging";
+import { keepAliveHttpAgent, keepAliveHttpsAgent } from "../httpAgents";
 import { logger } from "../../services/logger";
 import {
   BqBookingListItem,
@@ -24,12 +26,19 @@ import {
 const aqHttp: AxiosInstance = axios.create({
   baseURL: env.AQ_BASE_URL,
   timeout: env.UPSTREAM_TIMEOUT_MS,
+  httpAgent: keepAliveHttpAgent,
+  httpsAgent: keepAliveHttpsAgent,
 });
 
 const bqHttp: AxiosInstance = axios.create({
   baseURL: env.BQ_BASE_URL,
   timeout: env.UPSTREAM_TIMEOUT_MS,
+  httpAgent: keepAliveHttpAgent,
+  httpsAgent: keepAliveHttpsAgent,
 });
+
+attachApiLogging(aqHttp, "aq");
+attachApiLogging(bqHttp, "bq");
 
 function toUpstreamError(
   err: unknown,

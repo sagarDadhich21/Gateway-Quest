@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeBookingDetailResponse, redact } from "./channex.client";
+import { normalizeBookingDetailResponse } from "./channex.client";
 import { ChannexBookingDetailResponse } from "./channex.types";
 
 function detailResponse(attrs: Partial<ChannexBookingDetailResponse["data"]["attributes"]>): ChannexBookingDetailResponse {
@@ -24,38 +24,6 @@ function detailResponse(attrs: Partial<ChannexBookingDetailResponse["data"]["att
     },
   };
 }
-
-describe("redact", () => {
-  it("masks known sensitive keys case-insensitively", () => {
-    expect(
-      redact({ "user-api-key": "secret-abc", "API_KEY": "another-secret", password: "hunter2" })
-    ).toEqual({ "user-api-key": "[redacted]", API_KEY: "[redacted]", password: "[redacted]" });
-  });
-
-  it("masks sensitive keys nested inside objects and arrays", () => {
-    const input = {
-      guarantee: { card_number: "4111111111111111", cvv: "123", cardholder_name: "Jane Doe" },
-      guests: [{ name: "Jane", token: "abc123" }],
-    };
-
-    expect(redact(input)).toEqual({
-      guarantee: { card_number: "[redacted]", cvv: "[redacted]", cardholder_name: "Jane Doe" },
-      guests: [{ name: "Jane", token: "[redacted]" }],
-    });
-  });
-
-  it("leaves non-sensitive values untouched", () => {
-    const input = { property_id: "cx-prop-1", amount: 4999, currency: "GBP" };
-    expect(redact(input)).toEqual(input);
-  });
-
-  it("passes through primitives and null/undefined unchanged", () => {
-    expect(redact("plain string")).toBe("plain string");
-    expect(redact(42)).toBe(42);
-    expect(redact(null)).toBeNull();
-    expect(redact(undefined)).toBeUndefined();
-  });
-});
 
 describe("normalizeBookingDetailResponse", () => {
   it("replaces attributes.id with revision_id when they differ (GET /bookings/:id's real shape)", () => {

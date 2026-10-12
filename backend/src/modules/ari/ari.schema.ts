@@ -65,3 +65,11 @@ export const pushRestrictionsSchema = z.object({
 });
 
 export type PushRestrictionsRequest = z.infer<typeof pushRestrictionsSchema>;
+
+/** GET /ari/suggested-rate - lets the frontend show the pricing-service rate for a single date before the user pushes a restriction, instead of only discovering it on submit. */
+export const suggestedRateQuerySchema = z.object({
+  ratePlanId: z.string().uuid("ratePlanId must be a valid rate plan id."),
+  date: isoDateSchema,
+});
+
+export type SuggestedRateQuery = z.infer<typeof suggestedRateQuerySchema>;

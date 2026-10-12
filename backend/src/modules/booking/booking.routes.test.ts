@@ -99,7 +99,24 @@ describe("POST /api/gq/webhooks/channex - monitoring writes", () => {
       .send({ event: "booking_new", payload: { booking_id: "cx-booking-1" } });
     await flushAsync();
 
-    expect(createWebhookLog).toHaveBeenCalledWith({ event: "booking_new", ref: "cx-booking-1", httpStatusReturned: 200 });
+    expect(createWebhookLog).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "booking_new", ref: "cx-booking-1", httpStatusReturned: 200 })
+    );
+  });
+
+  it("records a timing breakdown - the DB secret lookup and the total time to respond", async () => {
+    const app = createApp();
+    await request(app)
+      .post("/api/gq/webhooks/channex")
+      .set("x-channex-webhook-secret", REAL_SECRET)
+      .send({ event: "booking_new", payload: { booking_id: "cx-booking-1" } });
+    await flushAsync();
+
+    const [[loggedInput]] = vi.mocked(createWebhookLog).mock.calls;
+    expect(loggedInput.dbLookupMs).toBeTypeOf("number");
+    expect(loggedInput.totalMs).toBeTypeOf("number");
+    expect(loggedInput.dbLookupMs).toBeGreaterThanOrEqual(0);
+    expect(loggedInput.totalMs).toBeGreaterThanOrEqual(loggedInput.dbLookupMs!);
   });
 
   it("falls back to the event name as ref when there is no booking/revision id", async () => {
@@ -110,7 +127,9 @@ describe("POST /api/gq/webhooks/channex - monitoring writes", () => {
       .send({ event: "sync_error" });
     await flushAsync();
 
-    expect(createWebhookLog).toHaveBeenCalledWith({ event: "sync_error", ref: "sync_error", httpStatusReturned: 200 });
+    expect(createWebhookLog).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "sync_error", ref: "sync_error", httpStatusReturned: 200 })
+    );
   });
 
   it("queues an error-queue entry when async revision processing throws", async () => {

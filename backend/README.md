@@ -176,21 +176,27 @@ Plain, unfiltered, account-wide audit trails - none of these 4 tables carry a
 optional `?limit=` (default 100, max 500) and return newest-first.
 - `GET /monitoring/tasks` - `gq_push_task`, one row per ARI availability/restrictions
   push (`ari.service.ts`) - already populated by existing ARI code, nothing new wired up.
-- `GET /monitoring/api-logs` - `gq_api_log`, every outbound call GQ makes to Channex,
-  including the full request (query params + body) and response, since 2026-09-30.
-  Captured once, centrally, via a request/response interceptor pair on `channexHttp`
-  (`channex.client.ts`) - replaced ~22 individual call sites that each manually tracked
-  their own `startedAt`/`httpStatus` purely to call this, on both the success and error
-  path (also fixed two call sites, `getChannexAvailability`/`getChannexRestrictions`,
-  that weren't logging at all before). Known sensitive field names (API key, card
-  number, cvv, password, token, etc.) are redacted recursively before anything is
-  persisted (`redact()`, exported and unit-tested) - defense in depth on top of
-  Channex's own partial card masking, never a substitute for it.
+- `GET /monitoring/api-logs` - `gq_api_log`, every outbound call GQ makes to any
+  upstream - Channex, BQ, AQ, pricing-service (`service` column): method, endpoint,
+  status code, latency. Captured once, centrally, via `attachApiLogging()`
+  (`clients/apiLogging.ts`) - originally built for Channex only (`channex.client.ts`,
+  replacing ~22 individual call sites that each manually tracked their own
+  `startedAt`/`httpStatus`, also fixing two call sites, `getChannexAvailability`/
+  `getChannexRestrictions`, that weren't logging at all), then extended 2026-10-09 to
+  every other outbound client once the same missing-keep-alive latency bug turned up on
+  those too. Request/response bodies were also captured here until 2026-10-09, when
+  they were removed as no longer needed - this is a latency/status audit log, not a
+  payload-content one.
 - `GET /monitoring/webhook-log` - `gq_webhook_log`. This table existed in the schema but
   nothing ever wrote to it - `booking.routes.ts` now logs one row per accepted
   `POST /webhooks/channex` call (after the shared-secret check passes). `attempt` is
   GQ's own count of how many times a given `ref` (Channex booking/revision id) has been
-  seen - Channex's webhook payload carries no retry number of its own.
+  seen - Channex's webhook payload carries no retry number of its own. `dbLookupMs`/
+  `totalMs` (added 2026-10-09) break down the synchronous part of handling the call -
+  `dbLookupMs` is time spent in `findActiveWebhookSecrets()` (the one DB read before
+  responding), `totalMs` is request-arrival to response-sent. Added to diagnose latency
+  shown on Channex's own webhook dashboard; everything after the response
+  (`processRevision()`, etc.) runs asynchronously and isn't part of either number.
 - `GET /monitoring/error-queue` - `gq_error_queue`. Also previously unused - now written
   from the webhook's fire-and-forget async processing catch block specifically (the one
   place in the app where an error was logged and then silently dropped with nothing else

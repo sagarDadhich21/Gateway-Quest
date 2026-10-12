@@ -1,13 +1,19 @@
 import axios, { AxiosError, AxiosInstance } from "axios";
 import { env } from "../../config/env";
 import { AppError } from "../../errors/AppError";
+import { attachApiLogging } from "../apiLogging";
+import { keepAliveHttpAgent, keepAliveHttpsAgent } from "../httpAgents";
 import { logger } from "../../services/logger";
 import { PricingServiceCalendarResponse } from "./pricingService.types";
 
 const pricingHttp: AxiosInstance = axios.create({
   baseURL: env.PRICING_SERVICE_BASE_URL,
   timeout: env.UPSTREAM_TIMEOUT_MS,
+  httpAgent: keepAliveHttpAgent,
+  httpsAgent: keepAliveHttpsAgent,
 });
+
+attachApiLogging(pricingHttp, "pricing_service");
 
 function toUpstreamError(err: unknown, correlationId: string): AppError {
   const axiosErr = err as AxiosError<{ detail?: string }>;
@@ -54,7 +60,7 @@ export async function getDynamicPricesCalendar(
 ): Promise<PricingServiceCalendarResponse> {
   try {
     const response = await pricingHttp.get<PricingServiceCalendarResponse>(
-      "/dynamic-prices-calendar",
+      "/pricing/api/dynamic-prices-calendar",
       { params: { start_date: dateFrom, end_date: dateTo, propertyid: bqPropertyId } }
     );
     return response.data;

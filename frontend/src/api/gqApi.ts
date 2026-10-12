@@ -28,6 +28,7 @@ import {
   RatePlan,
   RoomTypeOnboardResult,
   RoomTypeSummary,
+  SuggestedRateResponse,
   UpdateRatePlanRequest,
   WebhookLogResponse,
 } from "./types";
@@ -117,6 +118,13 @@ export async function pushRestrictions(
     body
   );
   return response.data;
+}
+
+export async function getSuggestedRate(propertyId: number, ratePlanId: string, date: string): Promise<number | null> {
+  const response = await apiClient.get<SuggestedRateResponse>(`/properties/${propertyId}/ari/suggested-rate`, {
+    params: { ratePlanId, date },
+  });
+  return response.data.rate;
 }
 
 export async function listChannels(propertyId: number): Promise<ChannelResponse[]> {

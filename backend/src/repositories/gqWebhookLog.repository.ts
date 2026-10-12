@@ -5,6 +5,10 @@ export interface CreateWebhookLogInput {
   event: string;
   ref: string;
   httpStatusReturned: number;
+  /** Time spent in findActiveWebhookSecrets() - the one DB read on the critical path before responding. */
+  dbLookupMs?: number;
+  /** Time from the request arriving to the response actually being sent. */
+  totalMs?: number;
 }
 
 /**
@@ -22,6 +26,8 @@ export async function createWebhookLog(input: CreateWebhookLogInput): Promise<vo
       ref: input.ref,
       attempt: priorCount + 1,
       http_status_returned: input.httpStatusReturned,
+      db_lookup_ms: input.dbLookupMs,
+      total_ms: input.totalMs,
     },
   });
 }

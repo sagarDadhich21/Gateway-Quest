@@ -34,8 +34,16 @@ export const WEBHOOK_SECRET_HEADER = "x-channex-webhook-secret";
 bookingRouter.post(
   "/channex",
   asyncHandler(async (req, res) => {
+    // Timing breakdown (gq_webhook_log.db_lookup_ms/total_ms) - added 2026-10-09 while
+    // diagnosing a ~500ms figure on Channex's own webhook-latency dashboard. receivedAt
+    // anchors "webhook received"; the only DB read before responding is the secret
+    // lookup below, timed on its own since it was the first suspect.
+    const receivedAt = Date.now();
+
     const secretHeader = req.header(WEBHOOK_SECRET_HEADER);
+    const dbStartedAt = Date.now();
     const activeSecrets = await findActiveWebhookSecrets();
+    const dbLookupMs = Date.now() - dbStartedAt;
 
     if (activeSecrets.length === 0 || !secretHeader || !activeSecrets.includes(secretHeader)) {
       throw webhookUnauthorizedError();
@@ -47,9 +55,10 @@ bookingRouter.post(
     logger.info("channex_webhook_received", { correlationId, event: body.event });
 
     res.status(200).json({ received: true });
+    const totalMs = Date.now() - receivedAt;
 
     const ref = body.payload?.booking_id ?? body.payload?.revision_id ?? body.event;
-    void createWebhookLog({ event: body.event, ref, httpStatusReturned: 200 }).catch((err) => {
+    void createWebhookLog({ event: body.event, ref, httpStatusReturned: 200, dbLookupMs, totalMs }).catch((err) => {
       logger.error("webhook_log_write_failed", { correlationId, message: err instanceof Error ? err.message : String(err) });
     });
 

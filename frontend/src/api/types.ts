@@ -181,6 +181,10 @@ export interface PushRestrictionsResponse {
   restrictions: RestrictionRow[];
 }
 
+export interface SuggestedRateResponse {
+  rate: number | null;
+}
+
 export interface ChannelResponse {
   id: string;
   propertyId: number;
@@ -299,12 +303,12 @@ export interface PushTaskResponse {
 
 export interface ApiLogResponse {
   id: string;
+  /** "channex" | "bq" | "aq" | "pricing_service" */
+  service: string;
   method: string;
   endpoint: string;
   httpStatus: number;
   latencyMs: number;
-  requestBody: unknown;
-  responseBody: unknown;
   createdAt: string;
 }
 
@@ -316,6 +320,10 @@ export interface WebhookLogResponse {
   httpStatusReturned: number | null;
   receivedAt: string;
   nextRetryAt: string | null;
+  /** Time spent in the one DB read before responding (findActiveWebhookSecrets). */
+  dbLookupMs: number | null;
+  /** Time from the request arriving to the response actually being sent. */
+  totalMs: number | null;
 }
 
 export interface ErrorQueueResponse {

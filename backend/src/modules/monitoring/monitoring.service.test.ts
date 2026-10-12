@@ -35,12 +35,11 @@ describe("listApiLogs", () => {
     vi.mocked(apiLogRepo.listApiLogs).mockResolvedValue([
       {
         id: "l1",
+        service: "bq",
         method: "GET",
         endpoint: "/properties",
         http_status: 200,
         latency_ms: 120,
-        request_body: { params: { "filter[property_id]": "cx-prop-1" }, body: null },
-        response_body: { data: [] },
         created_at: new Date("2026-09-30T00:00:00Z"),
       },
     ] as never);
@@ -51,12 +50,11 @@ describe("listApiLogs", () => {
     expect(result).toEqual([
       {
         id: "l1",
+        service: "bq",
         method: "GET",
         endpoint: "/properties",
         httpStatus: 200,
         latencyMs: 120,
-        requestBody: { params: { "filter[property_id]": "cx-prop-1" }, body: null },
-        responseBody: { data: [] },
         createdAt: "2026-09-30T00:00:00.000Z",
       },
     ]);

@@ -7,7 +7,13 @@ import { useToast } from "../../components/toast/ToastContext";
 import { defaultDateRange } from "../../lib/dateRange";
 import { displayDate } from "../../lib/format";
 import { RestrictionRow } from "../../api/types";
-import { buildRestrictionModal, emptyRestrictionForm, RestrictionFormValues } from "./PushRestrictionModal";
+import {
+  buildRestrictionModal,
+  emptyRestrictionForm,
+  idleSuggestedRate,
+  RestrictionFormValues,
+  SuggestedRateState,
+} from "./PushRestrictionModal";
 import { useRestrictionsData } from "./useRestrictionsData";
 
 function boolLabel(v: boolean): string {
@@ -36,6 +42,7 @@ export function Restrictions() {
       range.dateFrom
     );
     let submitting = false;
+    let suggestedRate: SuggestedRateState = idleSuggestedRate;
 
     function rerender() {
       showModal(
@@ -44,11 +51,15 @@ export function Restrictions() {
           ratePlans,
           propertyId: propertyId as number,
           submitting,
+          suggestedRate,
           setForm: (f) => {
             form = f;
           },
           setSubmitting: (v) => {
             submitting = v;
+          },
+          setSuggestedRate: (s) => {
+            suggestedRate = s;
           },
           onSuccess: () => {
             closeModal();

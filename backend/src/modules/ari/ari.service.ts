@@ -363,6 +363,45 @@ export async function pushRestrictions(
   return { cxTaskId, verified, restrictions: restrictions.map(toRestrictionDto) };
 }
 
+export interface SuggestedRateResult {
+  rate: number | null;
+}
+
+/**
+ * GET /ari/suggested-rate - the same pricing-service lookup pushRestrictions falls back
+ * to when `rate` is omitted, exposed read-only so the frontend can show it in the rate
+ * input before the user submits, rather than it only being visible as a silent fallback.
+ */
+export async function getSuggestedRate(
+  user: AuthenticatedGqUser,
+  propertyId: number,
+  ratePlanId: string,
+  date: string,
+  correlationId: string
+): Promise<SuggestedRateResult> {
+  assertUserOwnsProperty(user, propertyId);
+
+  const ratePlan = await ratePlanRepo.findRatePlanById(ratePlanId);
+  if (!ratePlan) {
+    throw ratePlanNotFoundError();
+  }
+  if (ratePlan.bq_property_id !== propertyId) {
+    throw validationError("ratePlanId does not belong to this property.");
+  }
+
+  const allRoomTypes = await getBqRoomTypes(correlationId);
+  const bqRoomType = allRoomTypes.find((rt) => rt.roomtypeid === ratePlan.bq_room_type_id);
+  if (!bqRoomType) {
+    throw validationError("This rate plan's room type could not be found in BQ.");
+  }
+
+  const calendar = await getDynamicPricesCalendar(propertyId, date, date, correlationId);
+  const roomTypeCalendar = calendar.room_types.find((rt) => rt.roomtypename === bqRoomType.roomtypename);
+  const daily = roomTypeCalendar?.prices.find((p) => p.date === date);
+
+  return { rate: daily ? daily.dynamicprice ?? daily.baseprice : null };
+}
+
 interface RestrictionInputWithRate {
   date: string;
   rateMajorUnits: number;

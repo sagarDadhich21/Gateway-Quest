@@ -1,7 +1,8 @@
-import axios, { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
+import axios, { AxiosError, AxiosInstance } from "axios";
 import { env } from "../../config/env";
 import { AppError } from "../../errors/AppError";
-import { logApiCall } from "../../repositories/gqApiLog.repository";
+import { attachApiLogging } from "../apiLogging";
+import { keepAliveHttpAgent, keepAliveHttpsAgent } from "../httpAgents";
 import { logger } from "../../services/logger";
 import {
   ChannexAriPushResponse,
@@ -43,6 +44,8 @@ const WEBHOOKS_CREATE_ENDPOINT = "/webhooks";
 const channexHttp: AxiosInstance = axios.create({
   baseURL: env.CHANNEX_BASE_URL,
   timeout: env.UPSTREAM_TIMEOUT_MS,
+  httpAgent: keepAliveHttpAgent,
+  httpsAgent: keepAliveHttpsAgent,
   headers: {
     // Confirmed header name/format from docs.channex.io - not `Authorization: Bearer`.
     "user-api-key": env.CHANNEX_API_KEY,
@@ -50,83 +53,7 @@ const channexHttp: AxiosInstance = axios.create({
   },
 });
 
-declare module "axios" {
-  export interface InternalAxiosRequestConfig {
-    _gqStartedAt?: number;
-  }
-}
-
-const SENSITIVE_KEYS = new Set([
-  "api_key",
-  "user-api-key",
-  "apikey",
-  "password",
-  "secret",
-  "token",
-  "cvv",
-  "card_number",
-  "authorization",
-]);
-
-/**
- * Recursively masks known sensitive field names before anything is persisted to
- * gq_api_log - defense in depth on top of Channex's own partial card masking (e.g.
- * "524181******0000"), never a substitute for it.
- */
-export function redact(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(redact);
-  }
-  if (value && typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SENSITIVE_KEYS.has(key.toLowerCase()) ? "[redacted]" : redact(val);
-    }
-    return out;
-  }
-  return value;
-}
-
-/**
- * Every request/response GQ exchanges with Channex, logged once here rather than
- * repeated at each of the ~20 call sites below (which used to each track their own
- * startedAt/httpStatus purely to call this manually, on both the success and error
- * path - removed in favor of these two interceptors). Captures query params and body
- * together as the "request", redacted the same way as the response.
- */
-channexHttp.interceptors.request.use((config) => {
-  config._gqStartedAt = Date.now();
-  return config;
-});
-
-async function logChannexCall(config: InternalAxiosRequestConfig, httpStatus: number, responseBody: unknown): Promise<void> {
-  const startedAt = config._gqStartedAt ?? Date.now();
-  try {
-    await logApiCall({
-      method: (config.method ?? "get").toUpperCase(),
-      endpoint: config.url ?? "",
-      httpStatus,
-      latencyMs: Date.now() - startedAt,
-      requestBody: redact({ params: config.params, body: config.data }),
-      responseBody: redact(responseBody),
-    });
-  } catch (err) {
-    logger.error("api_log_write_failed", { message: err instanceof Error ? err.message : String(err) });
-  }
-}
-
-channexHttp.interceptors.response.use(
-  (response) => {
-    void logChannexCall(response.config, response.status, response.data);
-    return response;
-  },
-  (error: AxiosError) => {
-    if (error.config) {
-      void logChannexCall(error.config, error.response?.status ?? 0, error.response?.data);
-    }
-    return Promise.reject(error);
-  }
-);
+attachApiLogging(channexHttp, "channex");
 
 /**
  * Maps a Channex API failure to a safe AppError. Never includes the API key or raw

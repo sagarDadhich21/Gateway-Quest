@@ -437,7 +437,12 @@ export interface ChannexBookingRevisionAttributes {
   // stored as `customer.name` alone (first name only), and the BQ guest record's
   // lastname was built by splitting that single first-name string, discarding the
   // guest's real surname entirely - see resolveGuestName() in booking.service.ts.
-  customer?: { name?: string; surname?: string; mail?: string };
+  // `phone`/`country` confirmed present on the real API (2026-10-09) but were never
+  // read anywhere in this codebase - BQ's own guest table already has phonenumber/
+  // countrycode/country columns ready for them (every OTA guest was being created with
+  // country defaulting to "Unknown" and no phone number at all, not because BQ can't
+  // store it, but because GQ dropped it before it ever got there).
+  customer?: { name?: string; surname?: string; mail?: string; phone?: string | null; country?: string };
   amount: string;
   currency: string;
   // Nullable - a Booking.com cancellation notice in particular can omit stay dates

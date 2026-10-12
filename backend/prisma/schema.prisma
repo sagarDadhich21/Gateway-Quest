@@ -250,15 +250,20 @@ model gq_push_task {
   @@index([status], map: "idx_gq_push_task_status")
 }
 
+// request_body/response_body columns dropped 2026-10-09 - no longer captured, this
+// log is used for latency/status auditing, not payload-content debugging. `service`
+// added the same day - this table covers every outbound HTTP client now (channex, bq,
+// aq, pricing_service - see clients/apiLogging.ts), not just Channex.
 model gq_api_log {
-  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  method        String
-  endpoint      String
-  http_status   Int
-  latency_ms    Int
-  request_body  Json?
-  response_body Json?
-  created_at    DateTime @default(now())
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  service     String   @default("channex")
+  method      String
+  endpoint    String
+  http_status Int
+  latency_ms  Int
+  created_at  DateTime @default(now())
+
+  @@index([service], map: "idx_gq_api_log_service")
 
   @@index([created_at], map: "idx_gq_api_log_created_at")
   @@index([endpoint], map: "idx_gq_api_log_endpoint")
@@ -272,6 +277,15 @@ model gq_webhook_log {
   http_status_returned Int?
   received_at          DateTime  @default(now())
   next_retry_at        DateTime?
+  // Timing breakdown of the synchronous part of handling this call (before responding
+  // to Channex) - added 2026-10-09 while diagnosing why Channex's own webhook-latency
+  // dashboard showed ~500ms. db_lookup_ms is specifically findActiveWebhookSecrets()
+  // (the one DB read on the critical path, before res.status(200)); total_ms is
+  // received_at to the response actually being sent. Everything else (processRevision,
+  // etc.) runs asynchronously AFTER the response, so it's deliberately not included
+  // here - it doesn't affect what Channex measures as this call's latency.
+  db_lookup_ms         Int?
+  total_ms             Int?
 
   @@index([next_retry_at], map: "idx_gq_webhook_log_next_retry")
   @@index([ref], map: "idx_gq_webhook_log_ref")

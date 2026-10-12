@@ -61,6 +61,24 @@ function resolveGuestName(customer: { name?: string; surname?: string } | undefi
   };
 }
 
+/**
+ * BQ's guest.phonenumber validator (bq/backend/app/api/checkIn/utils/validate_phonenumber,
+ * confirmed 2026-10-09) requires EXACTLY 10 digits and rejects the request otherwise -
+ * it has no concept of a country-code prefix on this field at all (that's the separate
+ * countrycode field, not populated here - deriving a dialing code from Channex's ISO
+ * country like "IN" needs a real lookup table, deliberately not attempted in this
+ * change). Most OTA guests have international-format numbers (country code included,
+ * rarely exactly 10 digits once non-digit characters are stripped), so passing
+ * Channex's phone straight through would turn today's "no phone captured" (booking
+ * still succeeds) into "BQ rejects the whole booking" for most international guests.
+ * Only ever return a value when it already fits BQ's exact constraint; otherwise
+ * behave exactly as before (omit it) rather than risk blocking booking creation.
+ */
+function resolveGuestPhone(customer: { phone?: string | null } | undefined): number | undefined {
+  const digits = (customer?.phone ?? "").replace(/\D/g, "");
+  return digits.length === 10 ? Number(digits) : undefined;
+}
+
 function sumOccupancy(room: ChannexBookingRevisionRoom): number {
   const occ = room.occupancy;
   if (!occ) return 1;
@@ -259,11 +277,13 @@ export async function processRevision(
     }
 
     const { firstname, lastname } = resolveGuestName(revision.customer);
+    const phonenumber = resolveGuestPhone(revision.customer);
+    const country = revision.customer.country || undefined;
     const primary = resolved.groups[0];
 
     const createResult = await createBqBooking(
       {
-        guest: { firstname, lastname, emailid: revision.customer.mail, clienttype: "Leisure" },
+        guest: { firstname, lastname, emailid: revision.customer.mail, clienttype: "Leisure", phonenumber, country },
         booking: {
           checkindate: primary.checkinDate,
           checkoutdate: primary.checkoutDate,

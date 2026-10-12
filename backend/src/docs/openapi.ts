@@ -862,9 +862,9 @@ registry.registerPath({
 // ---------- Monitoring (admin) ----------
 //
 // None of these 4 tables carry a bq_property_id - Super_Admin only, same reasoning as
-// account-config. gq_push_task/gq_api_log are populated by the ARI push and Channex
-// client code paths respectively; gq_webhook_log/gq_error_queue are populated by the
-// booking webhook route (booking.routes.ts).
+// account-config. gq_push_task is populated by the ARI push code path; gq_api_log by
+// every outbound HTTP client (clients/apiLogging.ts); gq_webhook_log/gq_error_queue by
+// the booking webhook route (booking.routes.ts).
 
 const listLimitQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(500).optional().openapi({ description: "Defaults to 100, max 500." }),
@@ -886,12 +886,11 @@ const apiLogResponseSchema = registry.register(
   "ApiLogResponse",
   z.object({
     id: z.string().uuid(),
+    service: z.string().openapi({ description: "Which outbound upstream this call was to: channex, bq, aq, or pricing_service." }),
     method: z.string(),
     endpoint: z.string(),
     httpStatus: z.number().int(),
     latencyMs: z.number().int(),
-    requestBody: z.unknown().nullable().openapi({ description: "Redacted (sensitive fields masked) - see channex.client.ts's redact()." }),
-    responseBody: z.unknown().nullable(),
     createdAt: z.string().datetime(),
   })
 );
@@ -906,6 +905,8 @@ const webhookLogResponseSchema = registry.register(
     httpStatusReturned: z.number().int().nullable(),
     receivedAt: z.string().datetime(),
     nextRetryAt: z.string().datetime().nullable(),
+    dbLookupMs: z.number().int().nullable().openapi({ description: "Time spent in findActiveWebhookSecrets() - the one DB read before responding." }),
+    totalMs: z.number().int().nullable().openapi({ description: "Time from the request arriving to the response actually being sent." }),
   })
 );
 
@@ -939,8 +940,8 @@ registry.registerPath({
   method: "get",
   path: "/monitoring/api-logs",
   tags: ["Monitoring"],
-  summary: "List outbound Channex API calls (admin only)",
-  description: "Every call GQ makes to Channex (channex.client.ts) - method, endpoint, status, latency. Never includes the API key or request/response bodies.",
+  summary: "List outbound API calls to every upstream (admin only)",
+  description: "Every call GQ makes to Channex, BQ, AQ, or pricing-service (clients/apiLogging.ts) - service, method, endpoint, status, latency. Never includes API keys or request/response bodies.",
   security: AUTH,
   request: { query: listLimitQuerySchema },
   responses: {

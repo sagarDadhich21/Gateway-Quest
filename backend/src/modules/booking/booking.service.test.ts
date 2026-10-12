@@ -192,6 +192,44 @@ describe("processRevision - new booking", () => {
     );
   });
 
+  it("passes country and a 10-digit phone number through to BQ's guest record", async () => {
+    vi.mocked(createBqBooking).mockResolvedValue({
+      message: "ok",
+      order_id: "ORD-1",
+      booking_id: "BK-1",
+      billing: { billing_id: "b1", final_amount: 5000, currency: "INR" },
+    });
+    vi.mocked(findBqBookingById).mockResolvedValue({ bookingid: "BK-1" } as never);
+
+    await processRevision(
+      makeRevision({ customer: { name: "Jane", surname: "Doe", mail: "jane@example.com", phone: "9876543210", country: "IN" } }),
+      "corr-1"
+    );
+
+    expect(createBqBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ guest: expect.objectContaining({ phonenumber: 9876543210, country: "IN" }) }),
+      "corr-1"
+    );
+  });
+
+  it("omits the phone number rather than sending BQ something that isn't exactly 10 digits (e.g. an international number with a country code)", async () => {
+    vi.mocked(createBqBooking).mockResolvedValue({
+      message: "ok",
+      order_id: "ORD-1",
+      booking_id: "BK-1",
+      billing: { billing_id: "b1", final_amount: 5000, currency: "INR" },
+    });
+    vi.mocked(findBqBookingById).mockResolvedValue({ bookingid: "BK-1" } as never);
+
+    await processRevision(
+      makeRevision({ customer: { name: "Jane", surname: "Doe", mail: "jane@example.com", phone: "+1 415-555-0147" } }),
+      "corr-1"
+    );
+
+    const [callArg] = vi.mocked(createBqBooking).mock.calls[0];
+    expect(callArg.guest.phonenumber).toBeUndefined();
+  });
+
   it("blocks (does not call BQ) when the guest has no email", async () => {
     const result = await processRevision(makeRevision({ customer: { name: "No Email" } }), "corr-1");
 

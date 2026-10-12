@@ -1,5 +1,5 @@
 import { extractErrorMessage } from "../../api/client";
-import { pushRestrictions } from "../../api/gqApi";
+import { getSuggestedRate, pushRestrictions } from "../../api/gqApi";
 import { RatePlan } from "../../api/types";
 import { ModalOptions } from "../../components/modal/ModalContext";
 
@@ -19,6 +19,24 @@ export function emptyRestrictionForm(ratePlanId: string, date: string): Restrict
 }
 
 /**
+ * Tracks the pricing-service lookup for the rate plan/date currently selected in the
+ * form, keyed so a slow response for a since-changed selection never overwrites a
+ * newer one - a mismatched `key` just means "stale, ignore" and the next render
+ * re-triggers a fresh fetch for the current key.
+ */
+export interface SuggestedRateState {
+  key: string;
+  status: "loading" | "loaded" | "error";
+  rate: number | null;
+}
+
+export const idleSuggestedRate: SuggestedRateState = { key: "", status: "loaded", rate: null };
+
+function suggestedRateKey(form: RestrictionFormValues): string {
+  return `${form.ratePlanId}|${form.date}`;
+}
+
+/**
  * Shared by Restrictions.tsx and RatesPush.tsx - builds one modal that pushes a single
  * date's restriction row via POST /ari/restrictions. Leaving "rate" blank lets the
  * backend fall back to pricing-service for that date (see ari.service.ts
@@ -29,14 +47,33 @@ export function buildRestrictionModal(opts: {
   ratePlans: RatePlan[];
   propertyId: number;
   submitting: boolean;
+  suggestedRate: SuggestedRateState;
   setForm: (f: RestrictionFormValues) => void;
   setSubmitting: (v: boolean) => void;
+  setSuggestedRate: (s: SuggestedRateState) => void;
   onSuccess: () => void;
   onError: (message: string) => void;
   onClose: () => void;
   rerender: () => void;
 }): ModalOptions {
-  const { form, ratePlans, propertyId, submitting, setForm, setSubmitting, onSuccess, onError, onClose, rerender } = opts;
+  const { form, ratePlans, propertyId, submitting, suggestedRate, setForm, setSubmitting, setSuggestedRate, onSuccess, onError, onClose, rerender } = opts;
+
+  const currentKey = suggestedRateKey(form);
+  let currentSuggestion = suggestedRate.key === currentKey ? suggestedRate : null;
+
+  if (!currentSuggestion) {
+    currentSuggestion = { key: currentKey, status: "loading", rate: null };
+    setSuggestedRate(currentSuggestion);
+    void getSuggestedRate(propertyId, form.ratePlanId, form.date)
+      .then((rate) => {
+        setSuggestedRate({ key: currentKey, status: "loaded", rate });
+        rerender();
+      })
+      .catch(() => {
+        setSuggestedRate({ key: currentKey, status: "error", rate: null });
+        rerender();
+      });
+  }
 
   async function submit() {
     setSubmitting(true);
@@ -99,13 +136,29 @@ export function buildRestrictionModal(opts: {
           type="number"
           min={0}
           step="0.01"
-          placeholder="e.g. 3999"
+          placeholder={
+            currentSuggestion.status === "loaded" && currentSuggestion.rate !== null
+              ? `${currentSuggestion.rate} (from pricing-service)`
+              : "e.g. 3999"
+          }
           value={form.rate}
           onChange={(e) => {
             setForm({ ...form, rate: e.target.value });
             rerender();
           }}
         />
+        {!form.rate.trim() && (
+          <p className="muted" style={{ marginTop: 4, marginBottom: 12, fontSize: 13 }}>
+            {currentSuggestion.status === "loading" && "Checking pricing-service for this date…"}
+            {currentSuggestion.status === "loaded" &&
+              currentSuggestion.rate !== null &&
+              `Pricing-service rate for this date: ${currentSuggestion.rate}. Leave blank to use it, or type a value to override.`}
+            {currentSuggestion.status === "loaded" &&
+              currentSuggestion.rate === null &&
+              "No price is available from pricing-service for this date — you must enter a rate."}
+            {currentSuggestion.status === "error" && "Could not reach pricing-service to look up a rate."}
+          </p>
+        )}
 
         <label>Min stay (nights — applies on arrival and through the stay)</label>
         <input

@@ -11,12 +11,12 @@ export interface PushTaskResponseDto {
 
 export interface ApiLogResponseDto {
   id: string;
+  /** "channex" | "bq" | "aq" | "pricing_service" - see clients/apiLogging.ts. */
+  service: string;
   method: string;
   endpoint: string;
   httpStatus: number;
   latencyMs: number;
-  requestBody: unknown;
-  responseBody: unknown;
   createdAt: string;
 }
 
@@ -28,6 +28,10 @@ export interface WebhookLogResponseDto {
   httpStatusReturned: number | null;
   receivedAt: string;
   nextRetryAt: string | null;
+  /** Time spent in findActiveWebhookSecrets() - the one DB read before responding. */
+  dbLookupMs: number | null;
+  /** Time from the request arriving to the response actually being sent. */
+  totalMs: number | null;
 }
 
 export interface ErrorQueueResponseDto {
@@ -53,12 +57,11 @@ export function toPushTaskResponseDto(row: gq_push_task): PushTaskResponseDto {
 export function toApiLogResponseDto(row: gq_api_log): ApiLogResponseDto {
   return {
     id: row.id,
+    service: row.service,
     method: row.method,
     endpoint: row.endpoint,
     httpStatus: row.http_status,
     latencyMs: row.latency_ms,
-    requestBody: row.request_body,
-    responseBody: row.response_body,
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -72,6 +75,8 @@ export function toWebhookLogResponseDto(row: gq_webhook_log): WebhookLogResponse
     httpStatusReturned: row.http_status_returned,
     receivedAt: row.received_at.toISOString(),
     nextRetryAt: row.next_retry_at ? row.next_retry_at.toISOString() : null,
+    dbLookupMs: row.db_lookup_ms,
+    totalMs: row.total_ms,
   };
 }
 

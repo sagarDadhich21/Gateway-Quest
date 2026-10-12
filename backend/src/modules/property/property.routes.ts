@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate";
 import { asyncHandler } from "../../middleware/asyncHandler";
-import { ariDateRangeQuerySchema, pushAvailabilitySchema, pushRestrictionsSchema } from "../ari/ari.schema";
-import { getAri, getAvailability, pushAvailability, pushRestrictions } from "../ari/ari.service";
+import { ariDateRangeQuerySchema, pushAvailabilitySchema, pushRestrictionsSchema, suggestedRateQuerySchema } from "../ari/ari.schema";
+import { getAri, getAvailability, getSuggestedRate, pushAvailability, pushRestrictions } from "../ari/ari.service";
 import { generateConnectionTokenSchema } from "../channel/channel.schema";
 import { generateConnectionToken, listChannels } from "../channel/channel.service";
 import { onboardProperty } from "../channex/channex.service";
@@ -91,6 +91,18 @@ propertyRouter.get(
     const availability = await getAvailability(req.user!, propertyId, query, req.correlationId);
 
     res.status(200).json({ availability });
+  })
+);
+
+propertyRouter.get(
+  "/:propertyId/ari/suggested-rate",
+  asyncHandler(async (req, res) => {
+    const { propertyId } = propertyIdParamSchema.parse(req.params);
+    const query = suggestedRateQuerySchema.parse(req.query);
+
+    const result = await getSuggestedRate(req.user!, propertyId, query.ratePlanId, query.date, req.correlationId);
+
+    res.status(200).json(result);
   })
 );
 
